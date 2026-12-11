@@ -14,7 +14,7 @@ Put `.pdf` files in the **`pdfs/`** folder. That's it — no config.
 
 ### One-time GitHub Pages setup
 Repo *Settings → Pages → Build and deployment → Source: **GitHub Actions***. The site is then at `https://<org>.github.io/<repo>/`.
-You can also upload PDFs in the app (stored in your browser's IndexedDB). `npm run samples` regenerates the sample sheets.
+You can also upload PDFs in the app (stored in your browser's IndexedDB). `npm run samples` writes sample sheets to `sample-pdfs/` (copy any into `pdfs/` to use them).
 
 ## Features
 - **Auto-detected questions**: lines starting with `1.`, `2)`, `Q3`, `Problem 4`… become clickable blocks (needs a text-based PDF, not a scan).
