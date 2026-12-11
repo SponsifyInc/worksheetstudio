@@ -8,7 +8,12 @@ npm run dev
 ```
 
 ## Adding worksheets
-Drop `.pdf` files into the **`pdfs/`** folder. They are picked up automatically (rebuild/restart the dev server), no config needed.
+Put `.pdf` files in the **`pdfs/`** folder. That's it — no config.
+- **From anywhere (phone included):** on GitHub open `pdfs/` → *Add file → Upload files* → commit to `main`. The GitHub Pages site rebuilds itself in ~1 minute with the new worksheets in the sidebar.
+- **Locally:** drop them in `pdfs/` and restart `npm run dev`.
+
+### One-time GitHub Pages setup
+Repo *Settings → Pages → Build and deployment → Source: **GitHub Actions***. The site is then at `https://<org>.github.io/<repo>/`.
 You can also upload PDFs in the app (stored in your browser's IndexedDB). `npm run samples` regenerates the sample sheets.
 
 ## Features
