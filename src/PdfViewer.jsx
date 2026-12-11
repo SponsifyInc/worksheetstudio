@@ -55,11 +55,19 @@ function Page({ pdf, num, scale, regions, snipMode, onSnip, onOpen, onDelete, pr
   const canvas = useRef(), wrap = useRef()
   const [size, setSize] = useState(null)
   const [drag, setDrag] = useState(null)
+  const [visible, setVisible] = useState(num <= 2)
+  useEffect(() => { pdf.getPage(num).then(pg => { const v = pg.getViewport({ scale }); setSize({ w: v.width, h: v.height }) }) }, [pdf, num, scale])
+  // only render pages near the screen (saves memory on big/4K displays)
   useEffect(() => {
-    let task
-    pdf.getPage(num).then(async page => { const vp = await renderPage(page, canvas.current, scale); setSize({ w: vp.width, h: vp.height }) })
-    return () => task?.cancel?.()
-  }, [pdf, num, scale])
+    const io = new IntersectionObserver(([e]) => setVisible(e.isIntersecting), { rootMargin: '800px' })
+    io.observe(wrap.current); return () => io.disconnect()
+  }, [])
+  useEffect(() => {
+    if (!visible) { const c = canvas.current; c.width = c.height = 0; return }
+    let task, dead = false
+    pdf.getPage(num).then(page => { if (dead) return; task = renderPage(page, canvas.current, scale).task; task.promise.catch(() => {}) })
+    return () => { dead = true; task?.cancel() }
+  }, [pdf, num, scale, visible])
 
   const pt = e => { const r = wrap.current.getBoundingClientRect(); return { x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) } }
   const box = drag && { x: Math.min(drag.a.x, drag.b.x), y: Math.min(drag.a.y, drag.b.y), w: Math.abs(drag.a.x - drag.b.x), h: Math.abs(drag.a.y - drag.b.y) }

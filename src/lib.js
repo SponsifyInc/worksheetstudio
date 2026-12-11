@@ -1,5 +1,6 @@
-import * as pdfjs from 'pdfjs-dist'
-import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
+// legacy build: works on older browsers (e.g. Android-based interactive boards)
+import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs'
+import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
 
 // Any PDF dropped into /pdfs is bundled and listed automatically.
@@ -34,14 +35,14 @@ export function openPdf(entry) {
   return cache.get(entry.id)
 }
 
-export async function renderPage(page, canvas, scale) {
+export function renderPage(page, canvas, scale) {
   const vp = page.getViewport({ scale })
-  const dpr = window.devicePixelRatio || 1
+  const dpr = Math.min(window.devicePixelRatio || 1, 4096 / vp.width, 2)
   canvas.width = vp.width * dpr; canvas.height = vp.height * dpr
   canvas.style.width = vp.width + 'px'; canvas.style.height = vp.height + 'px'
   const ctx = canvas.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-  await page.render({ canvasContext: ctx, viewport: vp }).promise
-  return vp
+  const task = page.render({ canvasContext: ctx, viewport: vp })
+  return { vp, task }
 }
 
 // Crisp crop of a normalized region {x,y,w,h in 0..1}

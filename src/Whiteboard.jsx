@@ -22,7 +22,7 @@ export default function Whiteboard({ storageKey }) {
   const wrap = useRef(), gridC = useRef(), inkC = useRef(), live = useRef(null), dims = useRef({ w: 0, h: 0 })
 
   const commit = useCallback(next => { setPast(p => [...p.slice(-99), elements]); setFuture([]); setElements(next) }, [elements])
-  const undo = () => past.length && (setFuture(f => [elements, ...f]), setElements(past.at(-1)), setPast(p => p.slice(0, -1)))
+  const undo = () => past.length && (setFuture(f => [elements, ...f]), setElements(past[past.length - 1]), setPast(p => p.slice(0, -1)))
   const redo = () => future.length && (setPast(p => [...p, elements]), setElements(future[0]), setFuture(f => f.slice(1)))
 
   // autosave
@@ -64,25 +64,28 @@ export default function Whiteboard({ storageKey }) {
   // ----- pointer handling -----
   const pos = e => { const r = wrap.current.getBoundingClientRect(); return { x: e.clientX - r.left - view.x, y: e.clientY - r.top - view.y, p: e.pointerType === 'pen' ? e.pressure || 0.5 : 0.5 } }
   const down = e => {
-    if (e.button === 2) return
+    if (e.button === 2 || (live.current && live.current.pid !== e.pointerId)) return
     const p = pos(e)
     if (tool === 'text') { e.preventDefault(); finishText(); setEditing({ type: 'text', id: Date.now(), x: p.x, y: p.y, text: '', color, size: 12 + size * 2, isNew: true }); return }
     wrap.current.setPointerCapture(e.pointerId)
     if (tool === 'hand') live.current = { pan: true, sx: e.clientX, sy: e.clientY, v: view }
     else if (tool === 'pen' || tool === 'eraser') live.current = { type: tool === 'pen' ? 'stroke' : 'erase', color, size: tool === 'eraser' ? size * 4 : size, pen: e.pointerType === 'pen', points: [[p.x, p.y, p.p]] }
     else live.current = { type: tool, color, size, a: p, b: p }
+    live.current.pid = e.pointerId
     drawInk()
   }
   const move = e => {
-    const L = live.current; if (!L) return
+    const L = live.current; if (!L || L.pid !== e.pointerId) return
     if (L.pan) return setView({ x: L.v.x + e.clientX - L.sx, y: L.v.y + e.clientY - L.sy })
     const evs = e.getCoalescedEvents?.() ?? [e]
     if (L.points) for (const ev of evs) { const p = pos(ev); L.points.push([p.x, p.y, p.p]) }
     else { let b = pos(e); if (e.shiftKey && L.type === 'line') b = snap45(L.a, b); L.b = b }
     drawInk()
   }
-  const up = () => {
-    const L = live.current; live.current = null; if (!L || L.pan) return
+  const up = e => {
+    const L = live.current; if (!L || L.pid !== e.pointerId) return
+    live.current = null; if (L.pan) return
+    delete L.pid
     if (L.points ? L.points.length > 0 : Math.hypot(L.b.x - L.a.x, L.b.y - L.a.y) > 3) commit([...elements, L]); else drawInk()
   }
   const finishText = () => {
@@ -180,7 +183,7 @@ function drawEl(ctx, el) {
     if (el.type === 'erase') { ctx.globalCompositeOperation = 'destination-out'; ctx.strokeStyle = ctx.fillStyle = '#000' }
     const pts = el.points
     if (pts.length === 1) { ctx.beginPath(); ctx.arc(pts[0][0], pts[0][1], el.size / 2, 0, 7); ctx.fill() }
-    else if (!el.pen) { ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length - 1; i++) { const mx = (pts[i][0] + pts[i + 1][0]) / 2, my = (pts[i][1] + pts[i + 1][1]) / 2; ctx.quadraticCurveTo(pts[i][0], pts[i][1], mx, my) } ctx.lineTo(pts.at(-1)[0], pts.at(-1)[1]); ctx.stroke() }
+    else if (!el.pen) { ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length - 1; i++) { const mx = (pts[i][0] + pts[i + 1][0]) / 2, my = (pts[i][1] + pts[i + 1][1]) / 2; ctx.quadraticCurveTo(pts[i][0], pts[i][1], mx, my) } ctx.lineTo(pts[pts.length - 1][0], pts[pts.length - 1][1]); ctx.stroke() }
     else for (let i = 1; i < pts.length; i++) { ctx.lineWidth = el.size * (0.3 + pts[i][2] * 1.4); ctx.beginPath(); ctx.moveTo(pts[i - 1][0], pts[i - 1][1]); ctx.lineTo(pts[i][0], pts[i][1]); ctx.stroke() }
   } else if (el.type === 'line') { ctx.beginPath(); ctx.moveTo(el.a.x, el.a.y); ctx.lineTo(el.b.x, el.b.y); ctx.stroke() }
   else if (el.type === 'circle') { ctx.beginPath(); ctx.arc(el.a.x, el.a.y, Math.hypot(el.b.x - el.a.x, el.b.y - el.a.y), 0, Math.PI * 2); ctx.stroke() }
