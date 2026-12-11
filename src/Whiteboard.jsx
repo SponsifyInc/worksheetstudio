@@ -23,9 +23,40 @@ export default function Whiteboard({ storageKey }) {
   const [savedAt, setSavedAt] = useState(null)
   const wrap = useRef(), gridC = useRef(), inkC = useRef(), live = useRef(null), dims = useRef({ w: 0, h: 0 })
 
+  const latest = useRef({}), group = useRef(null), idle = useRef(null)
   const commit = useCallback(next => { setPast(p => [...p.slice(-99), elements]); setFuture([]); setElements(next) }, [elements])
   const undo = () => past.length && (setFuture(f => [elements, ...f]), setElements(past[past.length - 1]), setPast(p => p.slice(0, -1)))
   const redo = () => future.length && (setPast(p => [...p, elements]), setElements(future[0]), setFuture(f => f.slice(1)))
+
+  latest.current = { elements, commit }
+  // ----- neaten: level a slanted line of handwriting once the writer pauses or moves on -----
+  // close the current line of writing; returns the (possibly levelled) element list
+  const closeGroup = els => {
+    clearTimeout(idle.current)
+    const g = group.current; group.current = null
+    return (g && levelGroup(els, g.ids)) || els
+  }
+  const finishGroup = () => { // idle timer: level and save as its own undo step
+    const { elements: els, commit: cm } = latest.current
+    const next = closeGroup(els); if (next !== els) cm(next)
+  }
+  // decide whether stroke st continues the current line of writing; returns elements to build on
+  const beforeStroke = (st, els) => {
+    const bb = bbox(st.points), g = group.current
+    const h = bb.y1 - bb.y0, cy = (bb.y0 + bb.y1) / 2
+    const fits = g && Date.now() - g.t < 2500 && Math.abs(cy - g.cy) < Math.max(g.h, h) * 1.2 + (bb.x0 - g.x0) * 0.45 && bb.x0 < g.x1 + Math.max(g.h, 30) * 2.5 && bb.x1 > g.x0 - 10
+    return g && !fits ? closeGroup(els) : els
+  }
+  const trackWriting = st => {
+    const bb = bbox(st.points), now = Date.now()
+    const h = bb.y1 - bb.y0, cy = (bb.y0 + bb.y1) / 2
+    if (h > 160) return // big drawings are not handwriting
+    const cur = group.current
+    if (cur) { cur.ids.push(st.id); cur.t = now; cur.x1 = Math.max(cur.x1, bb.x1); cur.cy = cy; cur.h = Math.max(cur.h * 0.7, h) }
+    else group.current = { ids: [st.id], t: now, x0: bb.x0, x1: bb.x1, cy, h }
+    clearTimeout(idle.current); idle.current = setTimeout(finishGroup, 1500)
+  }
+  useEffect(() => () => clearTimeout(idle.current), [])
 
   // autosave
   useEffect(() => { const t = setTimeout(() => { save(storageKey, { elements, bg, view }); setSavedAt(new Date()) }, 300); return () => clearTimeout(t) }, [elements, bg, view])
@@ -88,7 +119,11 @@ export default function Whiteboard({ storageKey }) {
     const L = live.current; if (!L || L.pid !== e.pointerId) return
     live.current = null; if (L.pan) return
     delete L.pid
-    if (straighten && L.type === 'stroke') { const ln = toLine(L); if (ln) return commit([...elements, ln]) }
+    if (straighten && L.type === 'stroke') {
+      const ln = toLine(L); if (ln) return commit([...closeGroup(elements), ln])
+      L.points = smooth(L.points); L.id = Date.now() + Math.random()
+      commit([...beforeStroke(L, elements), L]); return trackWriting(L)
+    }
     if (L.points ? L.points.length > 0 : Math.hypot(L.b.x - L.a.x, L.b.y - L.a.y) > 3) commit([...elements, L]); else drawInk()
   }
   const finishText = () => {
@@ -127,7 +162,7 @@ export default function Whiteboard({ storageKey }) {
           <option value="blank">Blank</option><option value="grid">Graph paper</option><option value="lined">Lined</option>
         </select>
         <Sep />
-        <button className={`btn ${straighten ? 'btn-on' : ''}`} onClick={() => setStraighten(v => !v)} title="Auto-straighten: roughly straight pen strokes become clean lines">📏 Straighten</button>
+        <button className={`btn ${straighten ? 'btn-on' : ''}`} onClick={() => setStraighten(v => !v)} title="Neaten: straighten lines, smooth strokes, level slanted handwriting">✨ Neaten</button>
         <Sep />
         <button className="btn" onClick={undo} disabled={!past.length} title="Undo (Ctrl+Z)">↶</button>
         <button className="btn" onClick={redo} disabled={!future.length} title="Redo (Ctrl+Shift+Z)">↷</button>
@@ -181,6 +216,42 @@ const Sep = () => <div className="w-px h-6 bg-slate-200 mx-1" />
 function line(ctx, x1, y1, x2, y2) { ctx.beginPath(); ctx.moveTo(x1 + 0.5, y1 + 0.5); ctx.lineTo(x2 + 0.5, y2 + 0.5); ctx.stroke() }
 // Turn a hand-drawn stroke into a straight line if it is close enough to one.
 // Nearly horizontal/vertical lines snap exactly level/plumb.
+function bbox(pts) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+  for (const [x, y] of pts) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y }
+  return { x0, y0, x1, y1 }
+}
+// light smoothing: two passes of a 5-point moving average (ends kept), removes jitter but keeps letter shapes
+function smooth(pts) {
+  if (pts.length < 6) return pts
+  let p = pts
+  for (let pass = 0; pass < 2; pass++) {
+    p = p.map((q, i) => {
+      if (i < 2 || i > p.length - 3) return q
+      let x = 0, y = 0
+      for (let k = -2; k <= 2; k++) { x += p[i + k][0]; y += p[i + k][1] }
+      return [x / 5, y / 5, q[2]]
+    })
+  }
+  return p
+}
+// rotate a group of handwriting strokes so their line of writing is level
+function levelGroup(els, ids) {
+  const set = new Set(ids), grp = els.filter(e => set.has(e.id) && e.points)
+  if (grp.length < 3) return null
+  const c = grp.map(e => { const b = bbox(e.points); return { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2, h: b.y1 - b.y0, x0: b.x0, x1: b.x1 } })
+  const all = { x0: Math.min(...c.map(v => v.x0)), x1: Math.max(...c.map(v => v.x1)) }
+  const hs = c.map(v => v.h).sort((a, b) => a - b), medH = hs[hs.length >> 1] || 1
+  if (all.x1 - all.x0 < medH * 2.5) return null
+  const n = c.length, mx = c.reduce((t, v) => t + v.x, 0) / n, my = c.reduce((t, v) => t + v.y, 0) / n
+  let sxy = 0, sxx = 0
+  for (const v of c) { sxy += (v.x - mx) * (v.y - my); sxx += (v.x - mx) ** 2 }
+  const ang = Math.atan2(sxy, sxx), deg = Math.abs(ang * 180 / Math.PI)
+  if (deg < 1.5 || deg > 25) return null
+  const cos = Math.cos(-ang), sin = Math.sin(-ang)
+  const rot = ([x, y, pr]) => [mx + (x - mx) * cos - (y - my) * sin, my + (x - mx) * sin + (y - my) * cos, pr]
+  return els.map(e => set.has(e.id) && e.points ? { ...e, points: e.points.map(rot) } : e)
+}
 function toLine(st) {
   const pts = st.points; if (pts.length < 3) return null
   const [ax, ay] = pts[0], [bx, by] = pts[pts.length - 1]
