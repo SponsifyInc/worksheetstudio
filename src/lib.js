@@ -98,7 +98,7 @@ export async function detectQuestions(pdf) {
       l.items.sort((a, b) => a.x - b.x)
       l.text = l.items.map(i => i.str).join(' ')
       // markers: items that begin with a number marker (first item may carry "Problem 3" etc.)
-      l.marks = l.items.filter((it, i) => MARK.test(it.str) && (i === 0 || it.x - (l.items[i - 1].x + l.items[i - 1].w) > it.h * 0.8))
+      l.marks = l.items.filter((it, i) => MARK.test(it.str) && (i === 0 || /^[_\s]+$/.test(l.items[i - 1].str) || it.x - (l.items[i - 1].x + l.items[i - 1].w) > it.h * 0.8))
     })
     // group markers into rows by position (fractions can push one marker a little lower than its neighbours)
     const rows = []
