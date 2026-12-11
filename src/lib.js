@@ -3,8 +3,8 @@ import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
 
 // Any PDF dropped into /pdfs is bundled and listed automatically.
-const folder = import.meta.glob('/pdfs/*.pdf', { query: '?url', import: 'default', eager: true })
-export const folderPdfs = Object.entries(folder).map(([path, url]) => ({
+const folder = import.meta.env.MODE === 'artifact' ? {} : import.meta.glob('/pdfs/*.pdf', { query: '?url', import: 'default', eager: true })
+export const folderPdfs = import.meta.env.MODE === 'artifact' ? ['Algebra Practice', 'Geometry & Trig', 'Calculus Warm-up'].map(name => ({ id: 'folder:/pdfs/' + name + '.pdf', name, source: 'folder', generate: true })) : Object.entries(folder).map(([path, url]) => ({
   id: 'folder:' + path, name: decodeURIComponent(path.split('/').pop().replace(/\.pdf$/i, '')), url, source: 'folder',
 }))
 
@@ -27,6 +27,7 @@ export const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v))
 const cache = new Map()
 export function openPdf(entry) {
   if (!cache.has(entry.id)) {
+    if (entry.generate) { cache.set(entry.id, import('./samples.js').then(m => m.makeSample(entry.name)).then(data => pdfjs.getDocument({ data }).promise)); return cache.get(entry.id) }
     const src = entry.url ? { url: entry.url } : { data: entry.data.slice(0) }
     cache.set(entry.id, pdfjs.getDocument(src).promise)
   }

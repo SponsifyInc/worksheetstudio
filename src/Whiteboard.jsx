@@ -123,7 +123,7 @@ export default function Whiteboard({ storageKey }) {
         <Sep />
         <button className="btn" onClick={undo} disabled={!past.length} title="Undo (Ctrl+Z)">↶</button>
         <button className="btn" onClick={redo} disabled={!future.length} title="Redo (Ctrl+Shift+Z)">↷</button>
-        <button className="btn text-red-600" disabled={!elements.length} onClick={() => confirm('Clear the whole canvas?') && commit([])}>Clear</button>
+        <button className="btn text-red-600" disabled={!elements.length} onClick={() => commit([])}>Clear</button>
         <span className="ml-auto text-xs text-slate-400 pr-2">{savedAt ? 'Saved' : ''}</span>
       </div>
       <div ref={wrap} className="relative flex-1 overflow-hidden touch-none"
