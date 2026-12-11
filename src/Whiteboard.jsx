@@ -18,6 +18,8 @@ export default function Whiteboard({ storageKey }) {
   const [tool, setTool] = useState('pen'), [color, setColor] = useState(COLORS[0]), [size, setSize] = useState(4)
   const [view, setView] = useState(saved?.view ?? { x: 0, y: 0 })
   const [editing, setEditing] = useState(null) // text element being edited
+  const [straighten, setStraighten] = useState(() => load('ui:straighten', true))
+  useEffect(() => save('ui:straighten', straighten), [straighten])
   const [savedAt, setSavedAt] = useState(null)
   const wrap = useRef(), gridC = useRef(), inkC = useRef(), live = useRef(null), dims = useRef({ w: 0, h: 0 })
 
@@ -86,6 +88,7 @@ export default function Whiteboard({ storageKey }) {
     const L = live.current; if (!L || L.pid !== e.pointerId) return
     live.current = null; if (L.pan) return
     delete L.pid
+    if (straighten && L.type === 'stroke') { const ln = toLine(L); if (ln) return commit([...elements, ln]) }
     if (L.points ? L.points.length > 0 : Math.hypot(L.b.x - L.a.x, L.b.y - L.a.y) > 3) commit([...elements, L]); else drawInk()
   }
   const finishText = () => {
@@ -123,6 +126,8 @@ export default function Whiteboard({ storageKey }) {
         <select value={bg} onChange={e => setBg(e.target.value)} className="text-sm border rounded-md px-1.5 py-1 bg-white" title="Background">
           <option value="blank">Blank</option><option value="grid">Graph paper</option><option value="lined">Lined</option>
         </select>
+        <Sep />
+        <button className={`btn ${straighten ? 'btn-on' : ''}`} onClick={() => setStraighten(v => !v)} title="Auto-straighten: roughly straight pen strokes become clean lines">📏 Straighten</button>
         <Sep />
         <button className="btn" onClick={undo} disabled={!past.length} title="Undo (Ctrl+Z)">↶</button>
         <button className="btn" onClick={redo} disabled={!future.length} title="Redo (Ctrl+Shift+Z)">↷</button>
@@ -174,6 +179,26 @@ function renderText(text) {
 
 const Sep = () => <div className="w-px h-6 bg-slate-200 mx-1" />
 function line(ctx, x1, y1, x2, y2) { ctx.beginPath(); ctx.moveTo(x1 + 0.5, y1 + 0.5); ctx.lineTo(x2 + 0.5, y2 + 0.5); ctx.stroke() }
+// Turn a hand-drawn stroke into a straight line if it is close enough to one.
+// Nearly horizontal/vertical lines snap exactly level/plumb.
+function toLine(st) {
+  const pts = st.points; if (pts.length < 3) return null
+  const [ax, ay] = pts[0], [bx, by] = pts[pts.length - 1]
+  const len = Math.hypot(bx - ax, by - ay); if (len < 14) return null
+  let maxDev = 0, path = 0
+  for (let i = 1; i < pts.length; i++) {
+    const [x, y] = pts[i]
+    maxDev = Math.max(maxDev, Math.abs((bx - ax) * (ay - y) - (ax - x) * (by - ay)) / len)
+    path += Math.hypot(x - pts[i - 1][0], y - pts[i - 1][1])
+  }
+  if (maxDev > Math.max(3, len * 0.06) || path > len * 1.15) return null
+  let a = { x: ax, y: ay }, b = { x: bx, y: by }
+  const ang = Math.abs(Math.atan2(by - ay, bx - ax) * 180 / Math.PI)
+  if (ang < 7 || ang > 173) { const y = (ay + by) / 2; a.y = b.y = y }
+  else if (Math.abs(ang - 90) < 7) { const x = (ax + bx) / 2; a.x = b.x = x }
+  const avgP = pts.reduce((t, p) => t + p[2], 0) / pts.length
+  return { type: 'line', color: st.color, size: st.pen ? st.size * (0.3 + avgP * 1.4) : st.size, a, b }
+}
 function snap45(a, b) { const dx = b.x - a.x, dy = b.y - a.y, ang = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * Math.PI / 4, d = Math.hypot(dx, dy); return { x: a.x + Math.cos(ang) * d, y: a.y + Math.sin(ang) * d } }
 function arrow(ctx, x, y, ang, s) { ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - s * Math.cos(ang - 0.4), y - s * Math.sin(ang - 0.4)); ctx.moveTo(x, y); ctx.lineTo(x - s * Math.cos(ang + 0.4), y - s * Math.sin(ang + 0.4)); ctx.stroke() }
 
