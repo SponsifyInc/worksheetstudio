@@ -39,7 +39,7 @@ export default function SolveView({ region, image, pdfId, pdfName, onBack }) {
           </section>
         )}
         <section className="flex-1 min-w-0 min-h-0">
-          <Whiteboard storageKey={`wb:${pdfId}:${region.id}`} />
+          <Whiteboard storageKey={`wb:${pdfId}:${region.id}`} image={image} />
         </section>
         {panel.float && <FloatCard panel={panel} setPanel={setPanel} area={area} zoomBtns={zoomBtns}>{problem}</FloatCard>}
       </div>

@@ -9,14 +9,19 @@ const TOOLS = [
   ['axes', '⊹', 'Coordinate axes (A)'], ['text', 'T', 'Text / LaTeX (T)'], ['hand', '✋', 'Pan (H)'],
 ]
 const GRID = 25
+const PAPER_X = 20, PAPER_Y = 20
 
-export default function Whiteboard({ storageKey }) {
+export default function Whiteboard({ storageKey, image }) {
   const saved = load(storageKey, null)
   const [elements, setElements] = useState(saved?.elements ?? [])
   const [bg, setBg] = useState(saved?.bg ?? 'grid')
   const [past, setPast] = useState([]), [future, setFuture] = useState([])
   const [tool, setTool] = useState('pen'), [color, setColor] = useState(COLORS[0]), [size, setSize] = useState(4)
   const [view, setView] = useState(saved?.view ?? { x: 0, y: 0 })
+  // "Draw on problem": the problem image sits on the board under your ink (for printed graphs, tables, etc.)
+  const [paper, setPaper] = useState(saved?.paper ?? null) // null = off, else { w } width in board px
+  const img = useRef(null), [imgReady, setImgReady] = useState(0)
+  useEffect(() => { if (!image) return; const i = new Image(); i.onload = () => { img.current = i; setImgReady(n => n + 1) }; i.src = image }, [image])
   const [editing, setEditing] = useState(null) // text element being edited
   const [straighten, setStraighten] = useState(() => load('ui:straighten', true))
   useEffect(() => save('ui:straighten', straighten), [straighten])
@@ -59,7 +64,7 @@ export default function Whiteboard({ storageKey }) {
   useEffect(() => () => clearTimeout(idle.current), [])
 
   // autosave
-  useEffect(() => { const t = setTimeout(() => { save(storageKey, { elements, bg, view }); setSavedAt(new Date()) }, 300); return () => clearTimeout(t) }, [elements, bg, view])
+  useEffect(() => { const t = setTimeout(() => { save(storageKey, { elements, bg, view, paper }); setSavedAt(new Date()) }, 300); return () => clearTimeout(t) }, [elements, bg, view, paper])
 
   // ----- drawing -----
   const drawGrid = () => {
@@ -76,6 +81,12 @@ export default function Whiteboard({ storageKey }) {
       ctx.strokeStyle = '#bfdbfe'; for (let y = oy2; y < h; y += L) line(ctx, 0, y, w, y)
       ctx.strokeStyle = '#fecaca'; line(ctx, 60 + view.x, 0, 60 + view.x, h)
     }
+    if (paper && img.current) {
+      const i = img.current, pw = paper.w, ph = pw * i.naturalHeight / i.naturalWidth
+      ctx.save(); ctx.shadowColor = 'rgba(15,23,42,.18)'; ctx.shadowBlur = 12; ctx.fillStyle = '#fff'
+      ctx.fillRect(PAPER_X + view.x, PAPER_Y + view.y, pw, ph); ctx.restore()
+      ctx.imageSmoothingQuality = 'high'; ctx.drawImage(i, PAPER_X + view.x, PAPER_Y + view.y, pw, ph)
+    }
   }
   const drawInk = () => {
     const c = inkC.current, ctx = c.getContext('2d'), { w, h } = dims.current
@@ -91,7 +102,7 @@ export default function Whiteboard({ storageKey }) {
     drawGrid(); drawInk()
   }
   useLayoutEffect(() => { const ro = new ResizeObserver(resize); ro.observe(wrap.current); return () => ro.disconnect() })
-  useEffect(drawGrid, [bg, view])
+  useEffect(drawGrid, [bg, view, paper, imgReady])
   useEffect(drawInk, [elements, view])
 
   // ----- pointer handling -----
@@ -157,6 +168,13 @@ export default function Whiteboard({ storageKey }) {
         </label>
         <Sep />
         {SIZES.map(s => <button key={s} title={`Thickness ${s}`} className={`btn w-9 ${size === s ? 'btn-on' : ''}`} onClick={() => setSize(s)}><span className="inline-block rounded-full bg-current align-middle" style={{ width: s + 3, height: s + 3 }} /></button>)}
+        <Sep />
+        {image && <button className={`btn ${paper ? 'btn-on' : ''}`} title="Put the problem on the board and draw right on it (graphs, tables…)"
+          onClick={() => setPaper(p => p ? null : { w: Math.min((dims.current.w || 800) - PAPER_X * 2, Math.max(500, (img.current?.naturalWidth || 800) / 2)) })}>🖼 Draw on problem</button>}
+        {paper && <>
+          <button className="btn" title="Make the problem smaller" onClick={() => setPaper(p => ({ w: Math.max(200, p.w / 1.2) }))}>−</button>
+          <button className="btn" title="Make the problem bigger" onClick={() => setPaper(p => ({ w: Math.min(4000, p.w * 1.2) }))}>+</button>
+        </>}
         <Sep />
         <select value={bg} onChange={e => setBg(e.target.value)} className="text-sm border rounded-md px-1.5 py-1 bg-white" title="Background">
           <option value="blank">Blank</option><option value="grid">Graph paper</option><option value="lined">Lined</option>
