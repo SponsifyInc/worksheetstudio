@@ -73,7 +73,7 @@ export default {
         model: 'claude-haiku-5-5',
         max_tokens: 4000,
         thinking: { type: 'adaptive' },
-        output_config: { effort: 'medium' },
+        output_config: { effort: 'low' },
         system: SYSTEM,
         messages: [...history, { role: 'user', content }],
       })
