@@ -8,6 +8,9 @@ export default function PdfViewer({ entry, onOpen, onToggleSidebar }) {
   const [auto, setAuto] = useState([])
   const [snips, setSnips] = useState(() => load('snips:' + entry.id, []))
   const [snipMode, setSnipMode] = useState(false)
+  // auto boxes the user replaced with their own snip (the detector "learns" from corrections, per worksheet)
+  const [hidden, setHidden] = useState(() => load('hidden:' + entry.id, []))
+  useEffect(() => save('hidden:' + entry.id, hidden), [hidden])
   const [showAuto, setShowAuto] = useState(true)
 
   useEffect(() => {
@@ -16,7 +19,7 @@ export default function PdfViewer({ entry, onOpen, onToggleSidebar }) {
   useEffect(() => save('snips:' + entry.id, snips), [snips])
 
   const open = async (region, el) => onOpen(region, await cropRegion(pdf, region), el.getBoundingClientRect())
-  const regions = [...(showAuto ? auto : []), ...snips]
+  const regions = [...(showAuto ? auto.filter(a => !hidden.includes(a.id)) : []), ...snips]
   const progress = id => (load('wb:' + entry.id + ':' + id, null)?.elements?.length ? '✓' : '')
 
   return (
@@ -25,6 +28,7 @@ export default function PdfViewer({ entry, onOpen, onToggleSidebar }) {
         <button className="btn" onClick={onToggleSidebar} title="Toggle library">☰</button>
         <div className="font-medium truncate mr-auto">{entry.name}</div>
         <button className={`btn ${snipMode ? 'btn-on' : ''}`} onClick={() => setSnipMode(s => !s)}>✂ {snipMode ? 'Drag to select…' : 'Snip question'}</button>
+        {hidden.length > 0 && <button className="btn text-slate-500" title="Bring back auto boxes you replaced with snips" onClick={() => setHidden([])}>↺ Reset fixes</button>}
         <button className={`btn ${showAuto ? 'btn-on' : ''}`} onClick={() => setShowAuto(s => !s)} title="Show auto-detected questions">⚡ Auto ({auto.length})</button>
         <div className="w-px h-6 bg-slate-200 mx-1" />
         <button className="btn" onClick={() => setScale(s => Math.max(0.6, s - 0.2))}>−</button>
@@ -38,7 +42,13 @@ export default function PdfViewer({ entry, onOpen, onToggleSidebar }) {
           {Array.from({ length: pdf.numPages }, (_, i) => (
             <Page key={i} pdf={pdf} num={i + 1} scale={scale} snipMode={snipMode}
               regions={regions.filter(r => r.page === i + 1)} progress={progress} onOpen={open}
-              onSnip={r => { const s = { ...r, id: 'snip-' + Date.now(), label: 'Snip' }; setSnips(x => [...x, s]); setSnipMode(false) }}
+              onSnip={r => {
+                const s = { ...r, id: 'snip-' + Date.now(), label: 'Snip' }
+                // a snip drawn over a detected box replaces it
+                const replaced = auto.filter(a => a.page === r.page && overlap(a, r) > 0.4).map(a => a.id)
+                if (replaced.length) setHidden(h => [...new Set([...h, ...replaced])])
+                setSnips(x => [...x, s]); setSnipMode(false)
+              }}
               onDelete={id => setSnips(x => x.filter(s => s.id !== id))} />
           ))}
         </div>}
@@ -47,6 +57,13 @@ export default function PdfViewer({ entry, onOpen, onToggleSidebar }) {
       <Esc on={() => setSnipMode(false)} />
     </div>
   )
+}
+
+// how much of box a is covered by box b (0..1), also counting b mostly inside a
+function overlap(a, b) {
+  const w = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)), h = Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y))
+  const inter = w * h
+  return Math.max(inter / (a.w * a.h), inter / (b.w * b.h))
 }
 
 function Esc({ on }) { useEffect(() => { const h = e => e.key === 'Escape' && on(); addEventListener('keydown', h); return () => removeEventListener('keydown', h) }); return null }

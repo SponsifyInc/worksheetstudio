@@ -202,6 +202,7 @@ function tableRows(segs, lines, vp, p) {
 const MARK = /^\s*(\(?\d{1,3}[.)](?=\s|$)|Q\s*\d+\b|Problem\s+\d+|Question\s+\d+|Exercise\s+\d+)/i
 export async function detectQuestions(pdf) {
   const out = []
+  let lastNum = null
   for (let p = 1; p <= pdf.numPages; p++) {
     const page = await pdf.getPage(p)
     const vp = page.getViewport({ scale: 1 })
@@ -220,7 +221,8 @@ export async function detectQuestions(pdf) {
     })
     lines.sort((a, b) => a.y - b.y)
     const right = Math.max(...lines.map(l => l.x1), 0)
-    lines.forEach(l => {
+    let bareOk = false
+    const findMarks = () => lines.forEach(l => {
       l.items.sort((a, b) => a.x - b.x)
       l.text = l.items.map(i => i.str).join(' ')
       // markers: items that begin with a number marker (first item may carry "Problem 3" etc.)
@@ -230,13 +232,32 @@ export async function detectQuestions(pdf) {
         const prevOk = i === 0 || /^[_\s]+$/.test(l.items[i - 1].str) || it.x - (l.items[i - 1].x + l.items[i - 1].w) > it.h * 0.8
         if (ok && prevOk) return true
         // a bare number at the top-left corner of a large ruled cell (e.g. white digits in a black box)
-        if (/^\s*\d{1,2}\s*$/.test(it.str) && prevOk && segs.length) {
+        if (bareOk && /^\s*\d{1,2}\s*$/.test(it.str) && prevOk && segs.length) {
           const c = findCell(segs, it.x + it.w / 2, it.y - it.h / 2)
           if (c && c.R - c.L > 120 && c.B - c.T > 50 && it.x - c.L < 30 && it.top - c.T < 30) { it.bare = true; return true }
         }
         return false
       })
     })
+    findMarks()
+    if (!lines.some(l => l.marks.length)) { bareOk = true; findMarks() } // e.g. numbers drawn in black boxes
+    // numbering sanity check: question numbers go up (…14, 15, 16), so a stray "3)" inside "f(4p + 3)" after 15 is ignored
+    {
+      const ms = lines.flatMap(l => l.marks.map(m => ({ m, l })))
+      const bands = [] // reading order: rows (tolerant to fractions nudging a number down), then left to right
+      for (const e of ms.sort((a, b) => a.m.y - b.m.y)) {
+        const b = bands.find(b => Math.abs(b.y - e.m.y) < Math.max(b.h, e.m.h) * 1.3)
+        b ? b.items.push(e) : bands.push({ y: e.m.y, h: e.m.h, items: [e] })
+      }
+      const drop = new Set()
+      for (const b of bands) for (const { m } of b.items.sort((a, b) => a.m.x - b.m.x)) {
+        const n = parseInt((m.str.match(/\d+/) || [])[0], 10)
+        if (isNaN(n)) continue
+        if (lastNum != null && (n <= lastNum || n > lastNum + 4) && n !== 1) { drop.add(m); continue }
+        lastNum = n
+      }
+      for (const l of lines) l.marks = l.marks.filter(m => !drop.has(m))
+    }
     // group markers into rows by position (fractions can push one marker a little lower than its neighbours)
     const rows = []
     lines.forEach((l, li) => l.marks.forEach(m => {
