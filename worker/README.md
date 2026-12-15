@@ -3,6 +3,12 @@
 The site's Help button sends a picture of the problem and of your whiteboard here.
 The server asks Claude for a hint and sends it back. The API key stays on the server and is never in the website.
 
+## Free option (no card): Cloudflare Workers AI
+
+Do steps 2-4 and 6 below, skip the API key, and instead:
+worker → **Settings** → **Bindings** → **Add** → **Workers AI** → variable name `AI` → **Deploy**.
+It uses a free daily allowance. Hints are less accurate than with Claude. To switch to Claude later, just add the `ANTHROPIC_API_KEY` secret.
+
 ## Setup in the browser (works on a Chromebook)
 
 1. Get an Anthropic API key at https://console.anthropic.com (Settings → API keys). Add a few dollars of credit and set a monthly spend limit.

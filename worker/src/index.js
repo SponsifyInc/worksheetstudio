@@ -67,6 +67,22 @@ export default {
       { type: 'text', text: ask },
     ]
 
+    // No Anthropic key yet? Use Cloudflare's free Workers AI (needs an "AI" binding on the worker).
+    if (!env.ANTHROPIC_API_KEY) {
+      if (!env.AI) return json({ error: 'Helper not set up: add the Workers AI binding named AI.' }, 500)
+      try {
+        const parts = c => c.map(b => b.type === 'image' ? { type: 'image_url', image_url: { url: `data:${b.source.media_type};base64,${b.source.data}` } } : b)
+        const out = await env.AI.run('@cf/meta/llama-4-scout-17b-16e-instruct', {
+          max_tokens: 400,
+          messages: [{ role: 'system', content: SYSTEM }, ...history, { role: 'user', content: parts(content) }],
+        })
+        const reply = String(out?.response ?? '').trim()
+        return json({ reply: reply || "Hmm, I couldn't come up with a hint. Try again?" })
+      } catch (e) {
+        return json({ error: /limit|quota|neuron/i.test(String(e)) ? "Today's free hints are used up. Try again tomorrow." : 'Helper error' }, 502)
+      }
+    }
+
     try {
       const r = await fetch('https://api.anthropic.com/v1/messages', {
         method: 'POST',
