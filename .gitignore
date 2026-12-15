@@ -2,3 +2,5 @@ node_modules
 dist
 dist-artifact
 sample-pdfs
+worker/node_modules
+.wrangler
