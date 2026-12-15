@@ -3,30 +3,18 @@
 The site's Help button sends a picture of the problem and of your whiteboard here.
 The server asks Claude for a hint and sends it back. The API key stays on the server and is never in the website.
 
-## One-time setup (about 5 minutes, needs a computer)
+## Setup in the browser (works on a Chromebook)
 
-1. Make a free Cloudflare account at https://dash.cloudflare.com/sign-up
-2. Get an Anthropic API key at https://console.anthropic.com (Settings → API keys). Add a little credit and set a monthly spend limit.
-3. In a terminal, from this `worker` folder:
+1. Get an Anthropic API key at https://console.anthropic.com (Settings → API keys). Add a few dollars of credit and set a monthly spend limit.
+2. Make a free Cloudflare account at https://dash.cloudflare.com/sign-up
+3. In Cloudflare: **Compute (Workers)** → **Create** → **Start with Hello World** → name it `worksheet-helper` → **Deploy**.
+4. Click **Edit code**. Delete everything, paste in all of `worker/src/index.js` (open it on GitHub, click **Raw**, Ctrl+A, Ctrl+C), then click **Deploy**.
+5. Go back to the worker → **Settings** → **Variables and Secrets** → **Add** → type **Secret**, name `ANTHROPIC_API_KEY`, paste your key → **Deploy**.
+6. Copy the worker's URL (looks like `https://worksheet-helper.<you>.workers.dev`) and put it in the repo variable `VITE_HELPER_URL` (Settings → Secrets and variables → Actions → Variables), or send it to whoever maintains the site.
 
-```bash
-npm install
-```
+## Setup with a terminal (alternative)
 
-```bash
-npx wrangler login
-```
-
-```bash
-npx wrangler secret put ANTHROPIC_API_KEY
-```
-
-```bash
-npx wrangler deploy
-```
-
-4. `deploy` prints a URL such as `https://worksheet-helper.<you>.workers.dev`.
-   Put it in `src/Helper.jsx` (`HELPER_URL`), or add a repository variable `VITE_HELPER_URL` under Settings → Secrets and variables → Actions → Variables. Then push.
+From this folder: `npm install`, `npx wrangler login`, `npx wrangler secret put ANTHROPIC_API_KEY`, `npx wrangler deploy`.
 
 ## Notes
 - Only the sites in `ALLOWED_ORIGINS` (wrangler.toml) can use it, and each person is limited to about 8 requests a minute.

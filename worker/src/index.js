@@ -1,6 +1,6 @@
 // Tiny server that holds the Anthropic API key so the website never sees it.
+// Plain fetch (no packages) so the whole file can be pasted into the Cloudflare dashboard editor.
 // The site POSTs { mode, problem, work, question, history } and gets back { reply }.
-import Anthropic from '@anthropic-ai/sdk'
 
 const SYSTEM = `You are a patient math tutor helping a high-school student who is working a worksheet problem on a whiteboard.
 You get two pictures: the worksheet problem, and the student's whiteboard (their handwritten work so far, which may be messy or empty).
@@ -34,7 +34,7 @@ function image(dataUrl) {
 export default {
   async fetch(req, env) {
     const origin = req.headers.get('Origin') || ''
-    const allowed = (env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim())
+    const allowed = (env.ALLOWED_ORIGINS || 'https://sponsifyinc.github.io').split(',').map(s => s.trim())
     const cors = {
       'Access-Control-Allow-Origin': allowed.includes(origin) ? origin : allowed[0] || '',
       'Access-Control-Allow-Methods': 'POST, OPTIONS',
@@ -67,22 +67,26 @@ export default {
       { type: 'text', text: ask },
     ]
 
-    const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY })
     try {
-      const msg = await client.messages.create({
-        model: 'claude-haiku-5-5',
-        max_tokens: 4000,
-        thinking: { type: 'adaptive' },
-        output_config: { effort: 'low' },
-        system: SYSTEM,
-        messages: [...history, { role: 'user', content }],
+      const r = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: { 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+        body: JSON.stringify({
+          model: 'claude-haiku-5-5',
+          max_tokens: 4000,
+          thinking: { type: 'adaptive' },
+          output_config: { effort: 'low' },
+          system: SYSTEM,
+          messages: [...history, { role: 'user', content }],
+        }),
       })
+      if (r.status === 429 || r.status === 529) return json({ error: 'The helper is busy. Try again in a minute.' }, 429)
+      if (!r.ok) return json({ error: `Helper error (${r.status})` }, 502)
+      const msg = await r.json()
       if (msg.stop_reason === 'refusal') return json({ reply: "Sorry, I can't help with that one. Try asking your teacher." })
       const reply = msg.content.filter(b => b.type === 'text').map(b => b.text).join('\n').trim()
       return json({ reply: reply || "Hmm, I couldn't come up with a hint. Try again?" })
-    } catch (e) {
-      if (e instanceof Anthropic.RateLimitError) return json({ error: 'The helper is busy. Try again in a minute.' }, 429)
-      if (e instanceof Anthropic.APIError) return json({ error: `Helper error (${e.status ?? 'network'})` }, 502)
+    } catch {
       return json({ error: 'Helper error' }, 500)
     }
   },
