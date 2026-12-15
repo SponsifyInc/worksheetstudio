@@ -3,7 +3,7 @@ import { load, save } from './lib'
 import { renderText } from './Whiteboard'
 
 // Put your Cloudflare Worker URL here (or set VITE_HELPER_URL when building)
-export const HELPER_URL = import.meta.env.VITE_HELPER_URL || ''
+export const HELPER_URL = import.meta.env.VITE_HELPER_URL || 'https://worksheet-helper.sponsifyapp.workers.dev/'
 
 // Shrink a picture to a JPEG data URL so uploads stay small
 function shrink(src, max = 1400) {
