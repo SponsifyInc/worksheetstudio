@@ -1,8 +1,22 @@
 import { useEffect, useRef, useState } from 'react'
 import Whiteboard from './Whiteboard'
 import { load, save } from './lib'
+import Fullscreen from './Fullscreen'
 
-export default function SolveView({ region, image, pdfId, pdfName, onBack }) {
+export default function SolveView({ region, image, pdfId, pdfName, onBack, index = 0, total = 1, onPrev, onNext }) {
+  const doneKey = `done:${pdfId}:${region.id}`
+  const [done, setDone] = useState(() => load(doneKey, false))
+  useEffect(() => save(doneKey, done), [done])
+  // ← / → for previous/next question, Esc back to the PDF (not while typing)
+  useEffect(() => {
+    const h = e => {
+      if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.ctrlKey || e.metaKey) return
+      if (e.key === 'ArrowLeft' && index > 0) onPrev?.()
+      else if (e.key === 'ArrowRight' && index < total - 1) onNext?.()
+      else if (e.key === 'Escape') onBack()
+    }
+    addEventListener('keydown', h); return () => removeEventListener('keydown', h)
+  })
   const [zoom, setZoom] = useState(1)
   // panel: docked on the left, or a floating card you can drag/resize over the whiteboard
   const [panel, setPanel] = useState(() => load('ui:panel', { float: false, min: false, x: 24, y: 72, w: 440, h: 300 }))
@@ -26,7 +40,16 @@ export default function SolveView({ region, image, pdfId, pdfName, onBack }) {
     <div className="h-full flex flex-col zoom-in">
       <header className="h-14 shrink-0 border-b bg-white flex items-center gap-3 px-3">
         <button className="btn border" onClick={onBack}>← Back to PDF</button>
-        <div className="text-sm text-slate-500 truncate flex-1">{pdfName} · page {region.page}{region.label && region.auto ? ` · ${region.label}` : ''}</div>
+        <div className="flex items-center gap-1">
+          <button className="btn border" disabled={index <= 0} onClick={onPrev} title="Previous question (←)">◀ Prev</button>
+          <span className="text-xs text-slate-500 w-12 text-center">{index + 1} / {total}</span>
+          <button className="btn border" disabled={index >= total - 1} onClick={onNext} title="Next question (→)">Next ▶</button>
+        </div>
+        <div className="text-sm text-slate-500 truncate flex-1 max-md:hidden">{pdfName} · page {region.page}{region.label && region.auto ? ` · ${region.label}` : ''}</div>
+        <button className={`btn border ${done ? 'bg-emerald-600 text-white border-emerald-600 hover:bg-emerald-700' : ''}`} onClick={() => setDone(d => !d)} title="Mark this question as finished">
+          {done ? '✓ Done' : '○ Mark done'}
+        </button>
+        <Fullscreen />
         <button className="btn border" onClick={() => setPanel(p => ({ ...p, float: !p.float, min: false }))}>
           {panel.float ? '⇤ Dock problem' : '⇱ Float problem'}
         </button>

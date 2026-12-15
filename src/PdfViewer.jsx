@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import Fullscreen from './Fullscreen'
 import { openPdf, renderPage, detectQuestions, cropRegion, load, save } from './lib'
 
 export default function PdfViewer({ entry, onOpen, onToggleSidebar }) {
@@ -18,8 +19,12 @@ export default function PdfViewer({ entry, onOpen, onToggleSidebar }) {
   }, [entry])
   useEffect(() => save('snips:' + entry.id, snips), [snips])
 
-  const open = async (region, el) => onOpen(region, await cropRegion(pdf, region), el.getBoundingClientRect())
+  const ordered = () => [...regions].sort((a, b) => a.page - b.page || a.y - b.y || a.x - b.x)
+  const open = async (region, el) => onOpen(region, await cropRegion(pdf, region), el.getBoundingClientRect(), ordered())
   const regions = [...(showAuto ? auto.filter(a => !hidden.includes(a.id)) : []), ...snips]
+  const isDone = id => !!load('done:' + entry.id + ':' + id, false)
+  // remember how many questions this worksheet has, for the sidebar's progress count
+  useEffect(() => { if (pdf) save('count:' + entry.id, regions.length) }, [pdf, regions.length])
   const progress = id => (load('wb:' + entry.id + ':' + id, null)?.elements?.length ? '✓' : '')
 
   return (
@@ -34,6 +39,7 @@ export default function PdfViewer({ entry, onOpen, onToggleSidebar }) {
         <button className="btn" onClick={() => setScale(s => Math.max(0.6, s - 0.2))}>−</button>
         <span className="text-xs w-10 text-center">{Math.round(scale * 100)}%</span>
         <button className="btn" onClick={() => setScale(s => Math.min(3, s + 0.2))}>+</button>
+        <Fullscreen />
       </header>
       <div className="flex-1 overflow-auto bg-slate-100">
         {err && <div className="p-8 text-red-600">Could not open PDF: {err}</div>}
@@ -41,7 +47,7 @@ export default function PdfViewer({ entry, onOpen, onToggleSidebar }) {
         {pdf && <div className="py-6 flex flex-col items-center gap-6">
           {Array.from({ length: pdf.numPages }, (_, i) => (
             <Page key={i} pdf={pdf} num={i + 1} scale={scale} snipMode={snipMode}
-              regions={regions.filter(r => r.page === i + 1)} progress={progress} onOpen={open}
+              regions={regions.filter(r => r.page === i + 1)} progress={progress} isDone={isDone} onOpen={open}
               onSnip={r => {
                 const s = { ...r, id: 'snip-' + Date.now(), label: 'Snip' }
                 // a snip drawn over a detected box replaces it
@@ -68,7 +74,7 @@ function overlap(a, b) {
 
 function Esc({ on }) { useEffect(() => { const h = e => e.key === 'Escape' && on(); addEventListener('keydown', h); return () => removeEventListener('keydown', h) }); return null }
 
-function Page({ pdf, num, scale, regions, snipMode, onSnip, onOpen, onDelete, progress }) {
+function Page({ pdf, num, scale, regions, snipMode, onSnip, onOpen, onDelete, progress, isDone }) {
   const canvas = useRef(), wrap = useRef()
   const [size, setSize] = useState(null)
   const [drag, setDrag] = useState(null)
@@ -102,7 +108,8 @@ function Page({ pdf, num, scale, regions, snipMode, onSnip, onOpen, onDelete, pr
           <span className={`absolute -left-0.5 -top-5 text-[11px] px-1.5 rounded-t ${r.auto ? 'bg-indigo-500 opacity-0 group-hover:opacity-100' : 'bg-amber-500'} text-white`}>
             {r.auto ? 'Solve' : 'Snip'} {progress(r.id)}
           </span>
-          {progress(r.id) && <span className="absolute right-1 top-1 text-xs bg-emerald-500 text-white rounded-full px-1.5">✓ notes</span>}
+          {isDone(r.id) ? <span className="absolute right-1 top-1 text-xs bg-emerald-600 text-white rounded-full px-2 py-0.5 shadow">✓ Done</span>
+            : progress(r.id) && <span className="absolute right-1 top-1 text-xs bg-amber-500 text-white rounded-full px-1.5">✎ started</span>}
           {!r.auto && <button className="absolute -right-2 -top-2 w-5 h-5 rounded-full bg-white shadow text-xs text-slate-500 hover:text-red-500 hidden group-hover:block"
             onClick={e => { e.stopPropagation(); onDelete(r.id) }}>✕</button>}
         </div>
