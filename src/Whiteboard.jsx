@@ -11,7 +11,7 @@ const TOOLS = [
 const GRID = 25
 const PAPER_X = 20, PAPER_Y = 20
 
-export default function Whiteboard({ storageKey, image, snapRef }) {
+export default function Whiteboard({ storageKey, image }) {
   const saved = load(storageKey, null)
   const [elements, setElements] = useState(saved?.elements ?? [])
   const [bg, setBg] = useState(saved?.bg ?? 'grid')
@@ -29,16 +29,6 @@ export default function Whiteboard({ storageKey, image, snapRef }) {
   const wrap = useRef(), gridC = useRef(), inkC = useRef(), live = useRef(null), dims = useRef({ w: 0, h: 0 })
 
   const latest = useRef({}), group = useRef(null), idle = useRef(null)
-  // Picture of the board (background, problem, ink, text) for the AI helper; null when nothing is drawn
-  if (snapRef) snapRef.current = () => {
-    if (!elements.length || !gridC.current) return null
-    const g = gridC.current, out = document.createElement('canvas'), k = Math.min(1, 1400 / g.width)
-    out.width = g.width * k; out.height = g.height * k
-    const c = out.getContext('2d'); c.scale(k, k); c.drawImage(g, 0, 0); c.drawImage(inkC.current, 0, 0)
-    const r = g.width / (g.clientWidth || g.width); c.scale(r, r); c.textBaseline = 'top'
-    for (const t of elements) if (t.type === 'text') { c.fillStyle = t.color; c.font = `${t.size}px sans-serif`; t.text.split('\n').forEach((l, i) => c.fillText(l, t.x + view.x, t.y + view.y + i * t.size * 1.25)) }
-    return out.toDataURL('image/jpeg', 0.85)
-  }
   const commit = useCallback(next => { setPast(p => [...p.slice(-99), elements]); setFuture([]); setElements(next) }, [elements])
   const undo = () => past.length && (setFuture(f => [elements, ...f]), setElements(past[past.length - 1]), setPast(p => p.slice(0, -1)))
   const redo = () => future.length && (setPast(p => [...p, elements]), setElements(future[0]), setFuture(f => f.slice(1)))
@@ -231,7 +221,7 @@ function TextEditor({ el, view, onChange, onDone }) {
 }
 
 const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
-export function renderText(text) {
+function renderText(text) {
   return text.split(/(\$\$[\s\S]+?\$\$|\$[^$\n]+?\$)/g).map(part => {
     const disp = part.startsWith('$$') && part.endsWith('$$') && part.length > 4
     const inl = !disp && part.startsWith('$') && part.endsWith('$') && part.length > 2

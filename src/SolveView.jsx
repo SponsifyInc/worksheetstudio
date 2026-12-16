@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import Whiteboard from './Whiteboard'
 import { load, save } from './lib'
 import Fullscreen from './Fullscreen'
-import Helper from './Helper'
 
 export default function SolveView({ region, image, pdfId, pdfName, onBack, index = 0, total = 1, onPrev, onNext }) {
   const doneKey = `done:${pdfId}:${region.id}`
@@ -22,8 +21,9 @@ export default function SolveView({ region, image, pdfId, pdfName, onBack, index
   // panel: docked on the left, or a floating card you can drag/resize over the whiteboard
   const [panel, setPanel] = useState(() => load('ui:panel', { float: false, min: false, x: 24, y: 72, w: 440, h: 300 }))
   useEffect(() => save('ui:panel', panel), [panel])
-  const area = useRef(), snap = useRef(null)
-  const [help, setHelp] = useState(false)
+  const area = useRef()
+  const [calc, setCalc] = useState(() => load('ui:desmos', false))
+  useEffect(() => save('ui:desmos', calc), [calc])
 
   const problem = (
     <div className="flex-1 min-h-0 overflow-auto p-3">
@@ -51,7 +51,7 @@ export default function SolveView({ region, image, pdfId, pdfName, onBack, index
         <button className={`btn border ${done ? 'bg-emerald-600 text-white border-emerald-600 hover:bg-emerald-700' : ''}`} onClick={() => setDone(d => !d)} title="Mark this question as finished">
           {done ? '✓ Done' : '○ Mark done'}
         </button>
-        <button className={`btn border ${help ? 'bg-amber-100 border-amber-300' : ''}`} onClick={() => setHelp(h => !h)} title="Get a hint if you're stuck">💡 Help</button>
+        <button className={`btn border ${calc ? 'btn-on' : ''}`} onClick={() => setCalc(c => !c)} title="Show or hide the Desmos graphing calculator">📈 Desmos</button>
         <Fullscreen />
         <button className="btn border" onClick={() => setPanel(p => ({ ...p, float: !p.float, min: false }))}>
           {panel.float ? '⇤ Dock problem' : '⇱ Float problem'}
@@ -65,9 +65,16 @@ export default function SolveView({ region, image, pdfId, pdfName, onBack, index
           </section>
         )}
         <section className="flex-1 min-w-0 min-h-0">
-          <Whiteboard storageKey={`wb:${pdfId}:${region.id}`} image={image} snapRef={snap} />
+          <Whiteboard storageKey={`wb:${pdfId}:${region.id}`} image={image} />
         </section>
-        {help && <Helper key={region.id} storageKey={`help:${pdfId}:${region.id}`} image={image} snapRef={snap} onClose={() => setHelp(false)} />}
+        {calc && (
+          <section className="md:w-[36%] max-md:h-[45%] shrink-0 border-l max-md:border-t bg-white flex flex-col">
+            <div className="flex items-center justify-between px-3 py-1 text-xs uppercase tracking-wide text-slate-400">
+              Desmos<button className="btn normal-case" onClick={() => setCalc(false)} title="Hide calculator">✕</button>
+            </div>
+            <iframe title="Desmos graphing calculator" src="https://www.desmos.com/calculator" className="flex-1 w-full border-0" allow="clipboard-write" />
+          </section>
+        )}
         {panel.float && <FloatCard panel={panel} setPanel={setPanel} area={area} zoomBtns={zoomBtns}>{problem}</FloatCard>}
       </div>
     </div>

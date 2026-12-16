@@ -19,7 +19,6 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm run build
-        env: { VITE_HELPER_URL: '${{ vars.VITE_HELPER_URL }}' }
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with: { path: dist }
